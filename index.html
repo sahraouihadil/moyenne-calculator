@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Calculateur de moyenne</title>
+<style>
+  :root{
+    --bg:#f6f7fb; --card:#ffffff; --text:#171a26; --muted:#6b7280;
+    --border:#e3e6f0; --accent:#4f46e5; --accent-soft:#eef2ff;
+    --ok:#15803d; --ok-bg:#dcfce7; --bad:#b91c1c; --bad-bg:#fee2e2;
+    --warn:#b45309; --warn-bg:#fef3c7;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:var(--bg); color:var(--text);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    -webkit-text-size-adjust:100%;
+  }
+  .wrap{max-width:880px;margin:0 auto;padding:20px 16px 48px}
+  h1{font-size:1.55rem;margin:8px 0 16px}
+  .summary{
+    position:sticky; top:12px; z-index:5;
+    background:var(--card); border:1px solid var(--border); border-radius:16px;
+    padding:16px 18px; display:flex; align-items:center; justify-content:space-between;
+    gap:16px; box-shadow:0 8px 24px rgba(23,26,38,.07); margin-bottom:18px;
+  }
+  .summary .label{font-size:.85rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+  .summary .value{font-size:2rem;font-weight:800;line-height:1.1}
+  .summary .value small{font-size:1rem;color:var(--muted);font-weight:600}
+  .summary .meta{text-align:right;color:var(--muted);font-size:.9rem}
+  .unit{
+    background:var(--card); border:1px solid var(--border); border-radius:16px;
+    padding:16px 18px; margin-bottom:14px;
+  }
+  .unit-head{
+    display:flex; align-items:center; justify-content:space-between; gap:12px;
+    flex-wrap:wrap; margin-bottom:12px;
+  }
+  .unit-head h2{font-size:1.05rem;margin:0}
+  .unit-result{display:flex;align-items:center;gap:10px;font-weight:800;font-size:1.1rem}
+  .badge{font-size:.75rem;font-weight:700;padding:3px 9px;border-radius:999px}
+  .badge.ok{background:var(--ok-bg);color:var(--ok)}
+  .badge.bad{background:var(--bad-bg);color:var(--bad)}
+  .badge.warn{background:var(--warn-bg);color:var(--warn)}
+  .modules{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .modules.single{grid-template-columns:1fr}
+  .module{border:1px solid var(--border);border-radius:12px;padding:14px;background:#fbfbfe}
+  .module-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:10px}
+  .module-name{font-weight:800;font-size:1.05rem}
+  .coef{color:var(--muted);font-size:.82rem;font-weight:600}
+  .fields{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .fields.single{grid-template-columns:1fr}
+  label{display:block;font-size:.8rem;color:var(--muted);font-weight:600;margin-bottom:5px}
+  input{
+    width:100%; padding:11px 12px; font-size:1rem; border:1.5px solid var(--border);
+    border-radius:10px; background:#fff; color:var(--text); outline:none;
+  }
+  input:focus{border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-soft)}
+  input.invalid{border-color:var(--bad)}
+  .module-result{margin-top:11px;font-weight:800;font-size:1.05rem}
+  .module-result .range{color:var(--muted);font-weight:600;font-size:.92rem}
+  .needed{margin-top:4px;color:var(--accent);font-weight:700;font-size:.92rem}
+  .needed.impossible{color:var(--bad)}
+  .actions{display:flex;justify-content:flex-end;margin-top:6px}
+  button{
+    border:1px solid var(--border); background:var(--card); color:var(--text);
+    padding:10px 16px; border-radius:10px; font-size:.95rem; font-weight:700; cursor:pointer;
+  }
+  button:hover{border-color:var(--bad);color:var(--bad)}
+  @media (max-width:640px){
+    .modules{grid-template-columns:1fr}
+    .summary .value{font-size:1.6rem}
+    h1{font-size:1.35rem}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Calculateur de moyenne</h1>
+
+  <div class="summary">
+    <div>
+      <div class="label">Moyenne générale</div>
+      <div class="value" id="overall">—</div>
+    </div>
+    <div class="meta">
+      <div id="overall-status"></div>
+      <div id="notes-count">0/15 notes</div>
+    </div>
+  </div>
+
+  <div id="units"></div>
+
+  <div class="actions">
+    <button id="clear" type="button">Tout effacer</button>
+  </div>
+</div>
+
+<script>
+const UNITS = [
+  { name: "AAC + BDA", modules: [
+    { code: "AAC", coef: 3 },
+    { code: "BDA", coef: 3 },
+  ]},
+  { name: "SPA + ML", modules: [
+    { code: "SPA", coef: 3 },
+    { code: "ML",  coef: 3 },
+  ]},
+  { name: "PSD + AD", modules: [
+    { code: "PSD", coef: 2 },
+    { code: "AD",  coef: 2 },
+  ]},
+  { name: "RAV", modules: [
+    { code: "RAV", coef: 1 },
+  ]},
+  { name: "MAC", modules: [
+    { code: "MAC", coef: 1, examOnly: true },
+  ]},
+];
+const TOTAL_COEF = 18;
+const TOTAL_NOTES = 15;
+const STORAGE_KEY = "moyenne-calculator-grades-v1";
+
+const unitsEl = document.getElementById("units");
+const overallEl = document.getElementById("overall");
+const overallStatusEl = document.getElementById("overall-status");
+const notesCountEl = document.getElementById("notes-count");
+const inputs = {}; // code -> {cc?, exam}
+
+function fmt(n){
+  return n.toFixed(2).replace(".", ",");
+}
+function parseGrade(raw){
+  if (raw == null) return null;
+  const s = String(raw).trim().replace(",", ".");
+  if (s === "") return null;
+  const n = Number(s);
+  if (!Number.isFinite(n) || n < 0 || n > 20) return NaN;
+  return n;
+}
+
+// Build the UI
+for (const unit of UNITS){
+  const section = document.createElement("section");
+  section.className = "unit";
+  section.innerHTML = `
+    <div class="unit-head">
+      <h2>${unit.name}</h2>
+      <div class="unit-result"><span class="unit-value">—</span><span class="badge warn unit-badge" hidden></span></div>
+    </div>
+    <div class="modules${unit.modules.length === 1 ? " single" : ""}"></div>`;
+  const modulesEl = section.querySelector(".modules");
+  unit.valueEl = section.querySelector(".unit-value");
+  unit.badgeEl = section.querySelector(".unit-badge");
+
+  for (const mod of unit.modules){
+    const card = document.createElement("div");
+    card.className = "module";
+    card.innerHTML = `
+      <div class="module-head">
+        <span class="module-name">${mod.code}</span>
+        <span class="coef">coef. ${mod.coef}${mod.examOnly ? " · examen uniquement" : ""}</span>
+      </div>
+      <div class="fields${mod.examOnly ? " single" : ""}">
+        ${mod.examOnly ? "" : `<div><label for="${mod.code}-cc">CC (40 %)</label>
+          <input id="${mod.code}-cc" inputmode="decimal" autocomplete="off" placeholder="—"></div>`}
+        <div><label for="${mod.code}-exam">Examen (${mod.examOnly ? "100" : "60"} %)</label>
+          <input id="${mod.code}-exam" inputmode="decimal" autocomplete="off" placeholder="—"></div>
+      </div>
+      <div class="module-result"></div>
+      <div class="needed"></div>`;
+    modulesEl.appendChild(card);
+    mod.resultEl = card.querySelector(".module-result");
+    mod.neededEl = card.querySelector(".needed");
+    inputs[mod.code] = {
+      cc: mod.examOnly ? null : card.querySelector(`#${mod.code}-cc`),
+      exam: card.querySelector(`#${mod.code}-exam`),
+    };
+  }
+  unitsEl.appendChild(section);
+}
+
+function moduleState(mod){
+  const ccRaw = inputs[mod.code].cc ? inputs[mod.code].cc.value : "";
+  const examRaw = inputs[mod.code].exam.value;
+  const cc = mod.examOnly ? null : parseGrade(ccRaw);
+  const exam = parseGrade(examRaw);
+  const ccValid = cc !== null && !Number.isNaN(cc);
+  const examValid = exam !== null && !Number.isNaN(exam);
+  const notes = (ccValid ? 1 : 0) + (examValid ? 1 : 0);
+
+  let min, max, complete = false, value = null;
+  if (mod.examOnly){
+    if (examValid){ value = exam; min = max = exam; complete = true; }
+    else { min = 0; max = 20; }
+  } else if (ccValid && examValid){
+    value = 0.4 * cc + 0.6 * exam; min = max = value; complete = true;
+  } else if (ccValid){
+    min = 0.4 * cc; max = 0.4 * cc + 12;
+  } else if (examValid){
+    min = 0.6 * exam; max = 0.6 * exam + 8;
+  } else {
+    min = 0; max = 20;
+  }
+  return { cc, exam, ccValid, examValid, notes, min, max, complete, value };
+}
+
+function save(){
+  const data = {};
+  for (const code in inputs){
+    data[code] = {
+      cc: inputs[code].cc ? inputs[code].cc.value : "",
+      exam: inputs[code].exam.value,
+    };
+  }
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); } catch(e){}
+}
+function restore(){
+  try {
+    const data = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+    for (const code in inputs){
+      if (!data[code]) continue;
+      if (inputs[code].cc && data[code].cc != null) inputs[code].cc.value = data[code].cc;
+      if (data[code].exam != null) inputs[code].exam.value = data[code].exam;
+    }
+  } catch(e){}
+}
+
+function render(){
+  let notes = 0;
+  let overallMin = 0, overallMax = 0, allComplete = true;
+
+  for (const unit of UNITS){
+    let unitCoef = 0, unitMin = 0, unitMax = 0, unitComplete = true;
+
+    for (const mod of unit.modules){
+      const st = moduleState(mod);
+      notes += st.notes;
+      unitCoef += mod.coef;
+      unitMin += st.min * mod.coef;
+      unitMax += st.max * mod.coef;
+      if (!st.complete){ unitComplete = false; allComplete = false; }
+
+      // invalid highlighting
+      if (inputs[mod.code].cc)
+        inputs[mod.code].cc.classList.toggle("invalid", Number.isNaN(st.cc));
+      inputs[mod.code].exam.classList.toggle("invalid", Number.isNaN(st.exam));
+
+      if (st.complete){
+        mod.resultEl.textContent = fmt(st.value) + " / 20";
+      } else if (st.notes > 0){
+        mod.resultEl.innerHTML = `<span class="range">${fmt(st.min)} – ${fmt(st.max)} / 20</span>`;
+      } else {
+        mod.resultEl.innerHTML = `<span class="range">—</span>`;
+      }
+
+      // exam grade needed to reach 10
+      mod.neededEl.textContent = "";
+      mod.neededEl.classList.remove("impossible");
+      if (!st.examValid){
+        if (mod.examOnly){
+          mod.neededEl.textContent = "Examen ≥ 10,00";
+        } else if (st.ccValid){
+          const needed = (10 - 0.4 * st.cc) / 0.6;
+          if (needed <= 0){
+            mod.neededEl.textContent = "Examen ≥ 0,00";
+          } else {
+            mod.neededEl.textContent = "Examen ≥ " + fmt(needed);
+            if (needed > 20) mod.neededEl.classList.add("impossible");
+          }
+        }
+      }
+    }
+
+    overallMin += unitMin;
+    overallMax += unitMax;
+
+    if (unitComplete){
+      const v = unitMin / unitCoef;
+      unit.valueEl.textContent = fmt(v) + " / 20";
+      unit.badgeEl.hidden = false;
+      unit.badgeEl.textContent = v >= 10 ? "Validée" : "Non validée";
+      unit.badgeEl.className = "badge unit-badge " + (v >= 10 ? "ok" : "bad");
+    } else if (notes > 0 && (unitMin > 0 || unitMax < 20 * unitCoef)){
+      unit.valueEl.textContent = fmt(unitMin / unitCoef) + " – " + fmt(unitMax / unitCoef);
+      unit.badgeEl.hidden = false;
+      unit.badgeEl.textContent = "Provisoire";
+      unit.badgeEl.className = "badge unit-badge warn";
+    } else {
+      unit.valueEl.textContent = "—";
+      unit.badgeEl.hidden = true;
+    }
+  }
+
+  notesCountEl.textContent = notes + "/" + TOTAL_NOTES + " notes";
+  if (allComplete){
+    const v = overallMin / TOTAL_COEF;
+    overallEl.innerHTML = fmt(v) + " <small>/ 20</small>";
+    overallStatusEl.textContent = v >= 10 ? "Validée" : "Non validée";
+  } else if (notes > 0){
+    overallEl.innerHTML = fmt(overallMin / TOTAL_COEF) + " – " + fmt(overallMax / TOTAL_COEF) + " <small>/ 20</small>";
+    overallStatusEl.textContent = "Provisoire";
+  } else {
+    overallEl.textContent = "—";
+    overallStatusEl.textContent = "";
+  }
+  save();
+}
+
+for (const code in inputs){
+  if (inputs[code].cc) inputs[code].cc.addEventListener("input", render);
+  inputs[code].exam.addEventListener("input", render);
+}
+document.getElementById("clear").addEventListener("click", () => {
+  if (!confirm("Tout effacer ?")) return;
+  for (const code in inputs){
+    if (inputs[code].cc) inputs[code].cc.value = "";
+    inputs[code].exam.value = "";
+  }
+  render();
+});
+
+restore();
+render();
+</script>
+</body>
+</html>
