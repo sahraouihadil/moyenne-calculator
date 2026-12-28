@@ -164,9 +164,9 @@ for (const unit of UNITS){
       </div>
       <div class="fields${mod.examOnly ? " single" : ""}">
         ${mod.examOnly ? "" : `<div><label for="${mod.code}-cc">CC (40 %)</label>
-          <input id="${mod.code}-cc" inputmode="decimal" autocomplete="off" placeholder="—"></div>`}
+          <input id="${mod.code}-cc" inputmode="decimal" min="0" max="20" autocomplete="off" placeholder="—"></div>`}
         <div><label for="${mod.code}-exam">Examen (${mod.examOnly ? "100" : "60"} %)</label>
-          <input id="${mod.code}-exam" inputmode="decimal" autocomplete="off" placeholder="—"></div>
+          <input id="${mod.code}-exam" inputmode="decimal" min="0" max="20" autocomplete="off" placeholder="—"></div>
       </div>
       <div class="module-result"></div>
       <div class="needed"></div>`;
@@ -301,9 +301,31 @@ function render(){
   save();
 }
 
+function restrict(el, final){
+  // Digits and one decimal separator only; value clamped to 0–20.
+  const raw = el.value.trim();
+  const negative = raw.startsWith("-");
+  let v = raw.replace(/[^0-9.,]/g, "");
+  const firstSep = v.search(/[.,]/);
+  if (firstSep !== -1){
+    v = v.slice(0, firstSep + 1) + v.slice(firstSep + 1).replace(/[.,]/g, "");
+  }
+  if (negative){
+    if (v === "" && !final){ el.value = "-"; return; }
+    const n = parseGrade(v);
+    v = (n !== null && !Number.isNaN(n) && n > 0) ? "0" : v;
+  } else {
+    const n = parseGrade(v);
+    if (n !== null && !Number.isNaN(n) && n > 20) v = "20";
+  }
+  el.value = v;
+}
 for (const code in inputs){
-  if (inputs[code].cc) inputs[code].cc.addEventListener("input", render);
-  inputs[code].exam.addEventListener("input", render);
+  for (const el of [inputs[code].cc, inputs[code].exam]){
+    if (!el) continue;
+    el.addEventListener("input", () => { restrict(el); render(); });
+    el.addEventListener("blur", () => { restrict(el, true); render(); });
+  }
 }
 document.getElementById("clear").addEventListener("click", () => {
   if (!confirm("Tout effacer ?")) return;
@@ -315,6 +337,10 @@ document.getElementById("clear").addEventListener("click", () => {
 });
 
 restore();
+for (const code in inputs){
+  if (inputs[code].cc) restrict(inputs[code].cc, true);
+  restrict(inputs[code].exam, true);
+}
 render();
 </script>
 </body>
