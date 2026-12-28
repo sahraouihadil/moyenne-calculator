@@ -190,20 +190,16 @@ function moduleState(mod){
   const examValid = exam !== null && !Number.isNaN(exam);
   const notes = (ccValid ? 1 : 0) + (examValid ? 1 : 0);
 
-  let min, max, complete = false, value = null;
+  // Value calculated from the notes entered so far only.
+  let value = 0, complete = false;
   if (mod.examOnly){
-    if (examValid){ value = exam; min = max = exam; complete = true; }
-    else { min = 0; max = 20; }
-  } else if (ccValid && examValid){
-    value = 0.4 * cc + 0.6 * exam; min = max = value; complete = true;
-  } else if (ccValid){
-    min = 0.4 * cc; max = 0.4 * cc + 12;
-  } else if (examValid){
-    min = 0.6 * exam; max = 0.6 * exam + 8;
+    if (examValid){ value = exam; complete = true; }
   } else {
-    min = 0; max = 20;
+    if (ccValid) value += 0.4 * cc;
+    if (examValid) value += 0.6 * exam;
+    complete = ccValid && examValid;
   }
-  return { cc, exam, ccValid, examValid, notes, min, max, complete, value };
+  return { cc, exam, ccValid, examValid, notes, complete, value };
 }
 
 function save(){
@@ -229,17 +225,17 @@ function restore(){
 
 function render(){
   let notes = 0;
-  let overallMin = 0, overallMax = 0, allComplete = true;
+  let overallSum = 0, allComplete = true;
 
   for (const unit of UNITS){
-    let unitCoef = 0, unitMin = 0, unitMax = 0, unitComplete = true;
+    let unitCoef = 0, unitSum = 0, unitNotes = 0, unitComplete = true;
 
     for (const mod of unit.modules){
       const st = moduleState(mod);
       notes += st.notes;
       unitCoef += mod.coef;
-      unitMin += st.min * mod.coef;
-      unitMax += st.max * mod.coef;
+      unitSum += st.value * mod.coef;
+      unitNotes += st.notes;
       if (!st.complete){ unitComplete = false; allComplete = false; }
 
       // invalid highlighting
@@ -247,10 +243,8 @@ function render(){
         inputs[mod.code].cc.classList.toggle("invalid", Number.isNaN(st.cc));
       inputs[mod.code].exam.classList.toggle("invalid", Number.isNaN(st.exam));
 
-      if (st.complete){
+      if (st.notes > 0){
         mod.resultEl.textContent = fmt(st.value) + " / 20";
-      } else if (st.notes > 0){
-        mod.resultEl.innerHTML = `<span class="range">${fmt(st.min)} – ${fmt(st.max)} / 20</span>`;
       } else {
         mod.resultEl.innerHTML = `<span class="range">—</span>`;
       }
@@ -273,17 +267,16 @@ function render(){
       }
     }
 
-    overallMin += unitMin;
-    overallMax += unitMax;
+    overallSum += unitSum;
 
     if (unitComplete){
-      const v = unitMin / unitCoef;
+      const v = unitSum / unitCoef;
       unit.valueEl.textContent = fmt(v) + " / 20";
       unit.badgeEl.hidden = false;
       unit.badgeEl.textContent = v >= 10 ? "Validée" : "Non validée";
       unit.badgeEl.className = "badge unit-badge " + (v >= 10 ? "ok" : "bad");
-    } else if (notes > 0 && (unitMin > 0 || unitMax < 20 * unitCoef)){
-      unit.valueEl.textContent = fmt(unitMin / unitCoef) + " – " + fmt(unitMax / unitCoef);
+    } else if (unitNotes > 0){
+      unit.valueEl.textContent = fmt(unitSum / unitCoef) + " / 20";
       unit.badgeEl.hidden = false;
       unit.badgeEl.textContent = "Provisoire";
       unit.badgeEl.className = "badge unit-badge warn";
@@ -295,11 +288,11 @@ function render(){
 
   notesCountEl.textContent = notes + "/" + TOTAL_NOTES + " notes";
   if (allComplete){
-    const v = overallMin / TOTAL_COEF;
+    const v = overallSum / TOTAL_COEF;
     overallEl.innerHTML = fmt(v) + " <small>/ 20</small>";
     overallStatusEl.textContent = v >= 10 ? "Validée" : "Non validée";
   } else if (notes > 0){
-    overallEl.innerHTML = fmt(overallMin / TOTAL_COEF) + " – " + fmt(overallMax / TOTAL_COEF) + " <small>/ 20</small>";
+    overallEl.innerHTML = fmt(overallSum / TOTAL_COEF) + " <small>/ 20</small>";
     overallStatusEl.textContent = "Provisoire";
   } else {
     overallEl.textContent = "—";
