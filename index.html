@@ -312,11 +312,11 @@ function restrict(el, final){
   }
   if (negative){
     if (v === "" && !final){ el.value = "-"; return; }
-    const n = parseGrade(v);
-    v = (n !== null && !Number.isNaN(n) && n > 0) ? "0" : v;
+    const n = Number(v.replace(",", "."));
+    v = (Number.isFinite(n) && n > 0) ? "0" : v;
   } else {
-    const n = parseGrade(v);
-    if (n !== null && !Number.isNaN(n) && n > 20) v = "20";
+    const n = Number(v.replace(",", "."));
+    if (Number.isFinite(n) && n > 20) v = "20";
   }
   el.value = v;
 }
