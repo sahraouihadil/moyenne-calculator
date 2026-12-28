@@ -190,13 +190,16 @@ function moduleState(mod){
   const examValid = exam !== null && !Number.isNaN(exam);
   const notes = (ccValid ? 1 : 0) + (examValid ? 1 : 0);
 
-  // Value calculated from the notes entered so far only.
+  // Moyenne from the notes entered so far: 40% CC + 60% exam,
+  // renormalised over whichever of the two notes are present.
   let value = 0, complete = false;
   if (mod.examOnly){
     if (examValid){ value = exam; complete = true; }
   } else {
-    if (ccValid) value += 0.4 * cc;
-    if (examValid) value += 0.6 * exam;
+    let weighted = 0, weights = 0;
+    if (ccValid){ weighted += 0.4 * cc; weights += 0.4; }
+    if (examValid){ weighted += 0.6 * exam; weights += 0.6; }
+    if (weights > 0) value = weighted / weights;
     complete = ccValid && examValid;
   }
   return { cc, exam, ccValid, examValid, notes, complete, value };
@@ -225,16 +228,18 @@ function restore(){
 
 function render(){
   let notes = 0;
-  let overallSum = 0, allComplete = true;
+  let overallSum = 0, overallCoef = 0, allComplete = true;
 
   for (const unit of UNITS){
-    let unitCoef = 0, unitSum = 0, unitNotes = 0, unitComplete = true;
+    let unitPresentCoef = 0, unitSum = 0, unitNotes = 0, unitComplete = true;
 
     for (const mod of unit.modules){
       const st = moduleState(mod);
       notes += st.notes;
-      unitCoef += mod.coef;
-      unitSum += st.value * mod.coef;
+      if (st.notes > 0){
+        unitPresentCoef += mod.coef;
+        unitSum += st.value * mod.coef;
+      }
       unitNotes += st.notes;
       if (!st.complete){ unitComplete = false; allComplete = false; }
 
@@ -268,15 +273,16 @@ function render(){
     }
 
     overallSum += unitSum;
+    overallCoef += unitPresentCoef;
 
     if (unitComplete){
-      const v = unitSum / unitCoef;
+      const v = unitSum / unitPresentCoef;
       unit.valueEl.textContent = fmt(v) + " / 20";
       unit.badgeEl.hidden = false;
       unit.badgeEl.textContent = v >= 10 ? "Validée" : "Non validée";
       unit.badgeEl.className = "badge unit-badge " + (v >= 10 ? "ok" : "bad");
     } else if (unitNotes > 0){
-      unit.valueEl.textContent = fmt(unitSum / unitCoef) + " / 20";
+      unit.valueEl.textContent = fmt(unitSum / unitPresentCoef) + " / 20";
       unit.badgeEl.hidden = false;
       unit.badgeEl.textContent = "Provisoire";
       unit.badgeEl.className = "badge unit-badge warn";
@@ -288,11 +294,11 @@ function render(){
 
   notesCountEl.textContent = notes + "/" + TOTAL_NOTES + " notes";
   if (allComplete){
-    const v = overallSum / TOTAL_COEF;
+    const v = overallSum / overallCoef;
     overallEl.innerHTML = fmt(v) + " <small>/ 20</small>";
     overallStatusEl.textContent = v >= 10 ? "Validée" : "Non validée";
   } else if (notes > 0){
-    overallEl.innerHTML = fmt(overallSum / TOTAL_COEF) + " <small>/ 20</small>";
+    overallEl.innerHTML = fmt(overallSum / overallCoef) + " <small>/ 20</small>";
     overallStatusEl.textContent = "Provisoire";
   } else {
     overallEl.textContent = "—";
